@@ -46,16 +46,19 @@ const DEFAULT_SETTINGS = {
   configs: {}, // 每家各自保存 {base, key, model}
   thinking: false,
   maxRounds: 6,
-  major: '应用心理学',
-  subjects: ['政治', '英语', '普通心理学', '发展心理学', '社会心理学', '实验心理学', '心理统计与测量', '教育心理学'],
+  major: '广州大学应用心理专硕（初试：政治、英语二、347 心理学专业综合）',
+  nickname: '孜然',
+  subjects: ['政治', '英语二', '普通心理学', '西方心理学史', '心理与教育研究方法', '心理统计学'],
 };
-const OLD_DEFAULT_SUBJECTS = '政治,英语,数学,专业课';
+const OLD_DEFAULT_SUBJECTS = ['政治,英语,数学,专业课', '政治,英语,普通心理学,发展心理学,社会心理学,实验心理学,心理统计与测量,教育心理学'];
+const OLD_DEFAULT_MAJOR = ['应用心理学'];
 
 const Settings = {
   get() {
     try {
       const s = JSON.parse(localStorage.getItem('settings') || '{}');
-      if (s.subjects && s.subjects.join(',') === OLD_DEFAULT_SUBJECTS) delete s.subjects; // 旧默认科目换成心理学
+      if (s.subjects && OLD_DEFAULT_SUBJECTS.includes(s.subjects.join(','))) delete s.subjects; // 旧默认科目换成新的
+      if (OLD_DEFAULT_MAJOR.includes(s.major)) delete s.major;
       return { ...DEFAULT_SETTINGS, ...s, configs: { ...(s.configs || {}) } };
     } catch { return { ...DEFAULT_SETTINGS }; }
   },
@@ -150,13 +153,17 @@ function tagsAll(text, name) {
 
 // ---------- 提示词 ----------
 // 各科考研常见题型，让出题贴近真题
+// 参考：广州大学应用心理专硕 347 心理学专业综合（满分 300），2026 年题型为单选、名词解释、简答、论述、研究设计
 function subjectStyle(subject) {
   if (/政治/.test(subject)) return '考研政治常考：单选、多选（概念辨析、原理判断）和材料分析题（用原理分析材料）。';
-  if (/英语/.test(subject)) return '考研英语常考：词汇在语境中的含义、长难句结构分析与翻译、阅读理解（细节、推断、主旨、态度）、作文句型。';
-  if (/统计|测量/.test(subject)) return '心理统计与测量常考：概念辨析、公式含义与适用条件、计算题（要求写出过程）、测验的信度与效度分析。';
-  if (/心理/.test(subject)) return '考研心理学常考：名词解释、简答（分点作答）、论述（理论内容 + 评价 + 应用）、实验设计（自变量、因变量、无关变量的控制、设计类型），以及经典实验和代表人物。';
+  if (/英语/.test(subject)) return '考研英语（二）常考：词汇在语境中的含义、长难句结构与翻译（英译汉）、阅读理解（细节、推断、主旨、态度）、作文句型。';
+  if (/史/.test(subject)) return '347 中西方心理学史常考：单选（心理学家与学派的观点）、论述（理论内容 + 评价 + 联系实际应用）。重点是各心理学家理论的准确内容和实际应用。';
+  if (/方法|实验|研究/.test(subject)) return '347 中心理与教育研究方法常考：单选、名词解释、简答、论述，以及分值很高的研究设计题（分小问，要求写出具体方案：研究问题与假设、被试、自变量与因变量及其操作定义、无关变量控制、设计类型、数据分析方法）。';
+  if (/统计|测量/.test(subject)) return '347 中心理统计学常考：单选、名词解释、简答（原理、公式含义与适用条件）、论述，以及统计计算与统计推理（要求写出过程），也会要求结合示意图说明原理（如两类错误的关系）。';
+  if (/心理/.test(subject)) return '347 中普通心理学常考：单选（提问灵活）、名词解释、简答（分点作答），涉及较多生理机制类知识点（如长时程增强）。';
   return '';
 }
+function nick() { return (Settings.get().nickname || '孜然').trim() || '孜然'; }
 function examLine(subject) {
   const major = (Settings.get().major || '').trim();
   return `${major ? `学生报考${major}专业的硕士研究生。` : ''}${subjectStyle(subject)}`;
@@ -199,7 +206,14 @@ ${point.content}
 - 完整的标准答案和解析写在 explanation 里。
 - 如果学生附了手写照片，以照片内容为准判卷；照片看不清就在 feedback 里说明。
 
-【表达】数学公式用 LaTeX（$...$ 或 $$...$$）。语言简洁，像老师当面说话。只输出要求的标签，不要输出其他任何内容。`;
+【语气：判卷严格，说话温和】
+- 学生叫“${nick()}”，点评时可以自然地称呼她，但不要每句都叫。
+- 先说她答对或想到的地方（哪怕只有一点），再说“还差哪些要点”。
+- 不要用“不得分”“完全错误”“基本不会”“太差”这类否定整个人或整个答案的话；也不要说教、不要空洞地夸。
+- 对错标准不放松：verdict 照样按考研阅卷标准判。
+- 语气像一位信任她、耐心的老师，平和、具体、简短。
+
+【表达】公式用 LaTeX（$...$ 或 $$...$$）。只输出要求的标签，不要输出其他任何内容。`;
   },
 
   firstQuestion: `请出第 1 题（1 级或 2 级）。只输出：
@@ -228,6 +242,6 @@ ${answer || '（学生只交了照片，没有写文字）'}
 <question level="级别数字">题目</question>`;
   },
 
-  summary: `学生这一轮没能完全掌握这个知识点。请根据上面的问答，用简洁的话总结：学生主要卡在哪里，正确的理解应该是什么，下次复习要注意什么。只输出：
+  summary: `学生这一轮还没完全掌握这个知识点。请根据上面的问答，用温和、具体、简短的话写一段小结：先肯定她已经掌握的部分，再说主要卡在哪里、正确的理解是什么、下次复习抓住哪一两个关键点。不要用否定她的词。只输出：
 <summary>总结</summary>`,
 };

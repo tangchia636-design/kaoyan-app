@@ -20,8 +20,8 @@ const Lock = (() => {
   async function faceRegister() {
     const cred = await navigator.credentials.create({ publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rp: { name: '考研问学' },
-      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: '考研问学', displayName: '考研问学' },
+      rp: { name: 'Cumin' },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Cumin', displayName: 'Cumin' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
       timeout: 60000, attestation: 'none',
@@ -51,7 +51,7 @@ const Lock = (() => {
     const L = get();
     return new Promise(resolve => {
       pending = resolve;
-      const el = overlay(`<div style="font-size:52px">🔒</div><h2>${reason ? esc(reason) : '考研问学已上锁'}</h2>
+      const el = overlay(`<div style="font-size:52px">🔒</div><h2>${reason ? esc(reason) : 'Cumin 已上锁'}</h2>
         ${L.credId ? '<button class="btn big block" id="lkFace">用面容 ID 解锁</button><div class="muted small" style="margin:14px 0 6px">或输入备用密码</div>' : '<div class="muted small" style="margin:8px 0">输入备用密码</div>'}
         <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="lkPin" placeholder="备用密码" style="text-align:center;font-size:22px;letter-spacing:6px">
         <button class="btn ghost block mt" id="lkPinGo">用密码解锁</button>

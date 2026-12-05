@@ -57,8 +57,8 @@ function dueAfterDays(n) {
   return startOfDay() + n * DAY + 4 * 3600000;
 }
 function pointStatus(p) {
-  if (p.status === 'new') return { key: 'new', label: '未学' };
-  if (p.status === 'weak' || p.stage === 0) return { key: 'weak', label: '待攻克' };
+  if (p.status === 'new') return { key: 'new', label: '新内容' };
+  if (p.status === 'weak' || p.stage === 0) return { key: 'weak', label: '再练练' };
   if (p.stage >= MASTER_STAGE) return { key: 'mastered', label: '已掌握' };
   return { key: 'review', label: '巩固中' };
 }
@@ -84,7 +84,7 @@ const Schedule = {
       p.wrongCount = (p.wrongCount || 0) + 1;
     }
   },
-  // 混合测验：答对不升级（防止刷分），答错降为待攻克
+  // 混合测验：答对不升级（防止刷分），答错回到“再练练”
   quizzed(p, verdict) {
     if (verdict === 'wrong') { p.stage = 0; p.status = 'weak'; p.due = dueAfterDays(1); p.wrongCount = (p.wrongCount || 0) + 1; }
   },

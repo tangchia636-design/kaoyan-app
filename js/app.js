@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LEVELS = { 1: '记忆', 2: '理解', 3: '应用', 4: '综合' };
 const VERDICT_TEXT = { correct: '✅ 答对了', partial: '🟡 对了一部分', wrong: '💪 还差一点' };
 const myName = () => (Settings.get().nickname || '孜然').trim() || '孜然';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 // 把 AI 文字转成网页：支持 **加粗**、列表、LaTeX 公式
 function rich(text) {
@@ -166,7 +166,8 @@ async function homeView() {
     </div>
     <div class="btns" style="margin-top:0"><button class="btn big" id="learn">📷 拍照学新内容</button><button class="btn big exam" id="exam">📝 拍真题</button></div>
     <div class="btns"><button class="btn ghost" id="quiz" ${studied.length < 3 ? 'disabled' : ''}>🔀 混合测验</button>
-      <button class="btn ghost" id="all">📋 全部知识点</button></div>
+      <button class="btn ghost" id="mock">🧪 模拟卷</button></div>
+    <button class="btn ghost block mt" id="all">📋 全部知识点</button>
     ${studied.length < 3 ? '<div class="muted small center mt">学过 3 个以上知识点后可以做混合测验</div>' : ''}
     ${todo.length ? `<div class="card mt"><h2>再练练 / 新内容（${todo.length}）</h2>
       <div class="list">${todo.slice(0, 30).map(p => `<div class="item" data-id="${p.id}">
@@ -178,6 +179,7 @@ async function homeView() {
   $('#learn').onclick = learnNewView;
   $('#exam').onclick = examNewView;
   $('#quiz').onclick = startMixedQuiz;
+  $('#mock').onclick = mockHomeView;
   $('#all').onclick = () => allPointsView();
   $$('.list .item').forEach(el => el.onclick = () => runTutor([el.dataset.id]));
   const la = $('#learnAll'); if (la) la.onclick = () => runTutor(todo.slice(0, 10).map(p => p.id));
@@ -322,7 +324,7 @@ function answerBox(el) {
   const refresh = () => thumbs($('#athumb', el), st.image ? [st.image] : [], () => { st.image = null; refresh(); });
   photoPicker($('#apick', el), u => { st.image = u; refresh(); }, { multiple: false });
   $$('#apick .btn', el).forEach(b => { b.classList.add('sm'); b.textContent = b.dataset.k === 'cam' ? '📷 拍手写答案' : '🖼 选照片'; });
-  return { get: () => ({ text: $('#ans', el).value.trim(), image: st.image }) };
+  return { get: () => ({ text: $('#ans', el).value.trim(), image: st.image }), setImage: u => { st.image = u; refresh(); } };
 }
 
 // 发给 AI 前，把历史里的旧照片去掉（省钱），只保留最新一条

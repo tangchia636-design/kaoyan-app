@@ -1,11 +1,11 @@
 // 本地数据库：所有学习记录都存在手机上（IndexedDB）
 const DB = (() => {
   let dbp;
-  const STORES = ['points', 'mistakes', 'images', 'log'];
+  const STORES = ['points', 'mistakes', 'images', 'log', 'exams'];
   function open() {
     if (!dbp) {
       dbp = new Promise((resolve, reject) => {
-        const r = indexedDB.open('kaoyan-tutor', 1);
+        const r = indexedDB.open('kaoyan-tutor', 2); // v2：新增模拟卷 exams
         r.onupgradeneeded = () => {
           const d = r.result;
           for (const s of STORES) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });

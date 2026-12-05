@@ -129,3 +129,11 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .hello { font-size: 20px; font-weight: 700; margin: 2px 2px 12px; }
 .btn.exam { background: #d68030; }
 .chip.exam { background: #fbeedd; color: #b4641c; }
+.opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+.opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 16px; color: var(--text); cursor: pointer; font-family: inherit; }
+.opt b { color: var(--blue); min-width: 1.2em; }
+.opt.on { border-color: var(--blue); background: var(--blue-l); }
+.qgrid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.qgrid button { width: 38px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 13px; cursor: pointer; color: var(--text); }
+.qgrid button.done { background: var(--green-l); border-color: #b7e4c7; }
+.qgrid button.cur { border: 2px solid var(--blue); font-weight: 700; }

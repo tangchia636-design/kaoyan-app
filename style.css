@@ -121,3 +121,8 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 
 #toast { position: fixed; left: 50%; bottom: calc(84px + var(--safe-b)); transform: translateX(-50%); background: rgba(0,0,0,.8); color: #fff; padding: 9px 16px; border-radius: 10px; font-size: 14px; z-index: 50; max-width: 86%; text-align: center; }
 .hidden-input { display: none; }
+
+#lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; padding-top: calc(24px + var(--safe-t)); }
+#lock[hidden] { display: none; }
+#lock .lock-box { width: 100%; max-width: 360px; text-align: center; }
+#lock h2 { font-size: 19px; margin: 8px 0 14px; }

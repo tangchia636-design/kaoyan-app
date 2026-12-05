@@ -1,5 +1,5 @@
 // 离线缓存：装到主屏幕后，没网也能打开 App（出题仍需联网）
-const VERSION = 'kaoyan-v1.0.0';
+const VERSION = 'kaoyan-v1.1.0';
 const FILES = [
   './',
   'icon-180.png',
@@ -9,6 +9,7 @@ const FILES = [
   'js/ai.js',
   'js/app.js',
   'js/db.js',
+  'js/lock.js',
   'manifest.webmanifest',
   'style.css',
   'vendor/katex/fonts/KaTeX_AMS-Regular.woff2',

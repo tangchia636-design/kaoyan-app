@@ -5,7 +5,7 @@ const main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LEVELS = { 1: '记忆', 2: '理解', 3: '应用', 4: '综合' };
 const VERDICT_TEXT = { correct: '✅ 答对了', partial: '🟠 部分正确', wrong: '❌ 没答对' };
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 // 把 AI 文字转成网页：支持 **加粗**、列表、LaTeX 公式
 function rich(text) {
@@ -216,7 +216,7 @@ function extractResultView(st, pts) {
 // ================= 作答框（文字 + 手写照片） =================
 function answerBox(el) {
   const st = { image: null };
-  el.innerHTML = `<textarea id="ans" placeholder="写下你的答案和理由。数学题可以直接拍手写过程。&#10;也可以用键盘上的🎤语音输入。"></textarea>
+  el.innerHTML = `<textarea id="ans" placeholder="写下你的答案和理由。&#10;可以用键盘上的🎤语音输入，也可以拍下手写的答案。"></textarea>
     <div class="mt" id="apick"></div><div class="thumbs" id="athumb"></div>`;
   const refresh = () => thumbs($('#athumb', el), st.image ? [st.image] : [], () => { st.image = null; refresh(); });
   photoPicker($('#apick', el), u => { st.image = u; refresh(); }, { multiple: false });
@@ -638,6 +638,9 @@ async function reportView() {
 function settingsView(msg) {
   const S = Settings.get();
   const pid = S.provider, P = PROVIDERS[pid] || PROVIDERS.custom, C = S.configs[pid] || {};
+  const curModel = C.model || P.model || '';
+  const customModel = !P.models.some(([id]) => id === curModel);
+  const L = Lock.get();
   view('设置', `
     ${msg ? `<div class="${msg.ok ? 'ok' : 'err'}">${esc(msg.text)}</div>` : ''}
     <div class="card"><h2>AI 接口</h2>
@@ -645,16 +648,26 @@ function settingsView(msg) {
       <select id="prov">${Object.entries(PROVIDERS).map(([k, v]) => `<option value="${k}" ${k === pid ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
       <div class="muted small mt">${esc(P.note)}${P.keyUrl ? ` 密钥在这里申请：<a href="${P.keyUrl}" target="_blank" rel="noopener">${esc(P.keyUrl.replace(/^https:\/\//, ''))}</a>` : ''}</div>
       <label class="f">API 密钥（只保存在这台手机上）</label><input type="password" id="key" value="${esc(C.key || '')}" placeholder="sk-..." autocomplete="off">
-      <label class="f">模型名</label><input type="text" id="model" value="${esc(C.model || P.model)}" placeholder="例如 qwen-vl-max" autocapitalize="off">
-      <label class="f">接口地址</label><input type="text" id="base" value="${esc(C.base || P.base)}" placeholder="https://..." autocapitalize="off">
+      <label class="f">模型</label>
+      <select id="modelSel">${P.models.map(([id, label]) => `<option value="${esc(id)}" ${id === curModel ? 'selected' : ''}>${esc(label)}</option>`).join('')}
+        <option value="__custom" ${customModel ? 'selected' : ''}>其他（手动填写模型名）</option></select>
+      <input type="text" id="model" value="${esc(customModel ? curModel : '')}" placeholder="填写模型名" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:8px" ${customModel ? '' : 'hidden'}>
+      <details ${pid === 'custom' ? 'open' : ''} style="margin-top:10px"><summary class="muted small">高级：接口地址（一般不用改）</summary>
+        <input type="text" id="base" value="${esc(C.base || P.base)}" placeholder="https://..." autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:8px"></details>
       <label class="switch"><span>深度思考模式<br><span class="muted small">判卷更准，但每题多等 10～30 秒，费用更高</span></span><input type="checkbox" id="think" ${S.thinking ? 'checked' : ''} style="width:22px;height:22px"></label>
       <button class="btn block" id="save">保存</button>
       <div class="btns"><button class="btn ghost" id="test">测试连接</button><button class="btn ghost" id="testImg">测试识图</button></div>
       <input type="file" accept="image/*" class="hidden-input" id="testFile"></div>
     <div class="card"><h2>学习设置</h2>
       <label class="f">每个知识点最多问几题（3～12）</label><input type="number" id="rounds" min="3" max="12" value="${S.maxRounds}">
+      <label class="f">报考专业</label><input type="text" id="major" value="${esc(S.major || '')}">
       <label class="f">科目（用逗号分隔）</label><input type="text" id="subjects" value="${esc(S.subjects.join('，'))}">
       <button class="btn block mt" id="save2">保存</button></div>
+    <div class="card"><h2>🔒 面容 ID 锁</h2>
+      <div class="muted small">打开后，每次进入 App（或离开超过 3 分钟再回来）都要先刷脸。同时要设一个备用数字密码，面容识别不了时用。</div>
+      ${L.enabled ? `<div class="ok mt mb0">已开启${L.credId ? '（面容 ID + 备用密码）' : '（仅备用密码）'}</div>
+        <div class="btns"><button class="btn gray" id="lockTest">试一下解锁</button><button class="btn red" id="lockOff">关闭</button></div>`
+      : `<button class="btn block mt" id="lockOn">开启面容 ID 锁</button>`}</div>
     <div class="card"><h2>数据备份</h2><div class="muted small">所有记录只存在这台手机上。建议每周导出一次备份，换手机或清理浏览器数据前务必导出。备份里不含 API 密钥。</div>
       <div class="btns"><button class="btn ghost" id="exp">导出备份</button><button class="btn ghost" id="imp">导入备份</button></div>
       <input type="file" accept=".json,application/json" class="hidden-input" id="impFile">
@@ -663,13 +676,19 @@ function settingsView(msg) {
   `);
   const collect = () => {
     const s = Settings.get();
-    s.configs[pid] = { key: $('#key').value.trim(), model: $('#model').value.trim(), base: $('#base').value.trim() };
+    const sel = $('#modelSel').value;
+    s.configs[pid] = { key: $('#key').value.trim(), model: sel === '__custom' ? $('#model').value.trim() : sel, base: $('#base').value.trim() };
+    s.major = $('#major').value.trim();
     s.thinking = $('#think').checked;
     s.maxRounds = Math.max(3, Math.min(12, +$('#rounds').value || 6));
     const subs = $('#subjects').value.split(/[,，、\s]+/).map(x => x.trim()).filter(Boolean);
     if (subs.length) s.subjects = [...new Set(subs)];
     Settings.save(s);
   };
+  $('#modelSel').onchange = e => { const m = $('#model'); m.hidden = e.target.value !== '__custom'; if (!m.hidden) m.focus(); };
+  const lo = $('#lockOn'); if (lo) lo.onclick = () => Lock.setup();
+  const lf = $('#lockOff'); if (lf) lf.onclick = async () => { if (await Lock.verify('关闭面容 ID 锁前，先验证一次')) { Lock.disable(); settingsView({ ok: true, text: '已关闭面容 ID 锁' }); } };
+  const lt = $('#lockTest'); if (lt) lt.onclick = () => Lock.show();
   $('#prov').onchange = e => { collect(); const s = Settings.get(); s.provider = e.target.value; Settings.save(s); settingsView(); };
   $('#save').onclick = $('#save2').onclick = () => { collect(); toast('已保存'); };
   $('#test').onclick = async () => {
@@ -731,3 +750,4 @@ async function importBackup(file) {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 goTab(Settings.current().key ? 'home' : 'settings');
+Lock.guard();

@@ -185,14 +185,36 @@ const Prompts = {
 <point><title>标题</title><content>内容</content></point>`;
   },
 
+  extractExam(subjects, year) {
+    const major = (Settings.get().major || '').trim();
+    return `你是一位熟悉考研心理学的辅导老师。${major ? `学生报考${major}。` : ''}学生拍了${year ? year + '年的' : ''}考研真题照片。请把照片里的每一道题分别识别出来（最多 15 道）。
+
+每道题输出：
+- no：题号（照片上的，没有就按顺序编号）
+- type：题型，只能是 单选、多选、名词解释、简答、论述、研究设计、计算、其他 之一
+- subject：所属科目，只能从这些里选一个：${subjects.join('、')}
+- question：原题完整照抄，选择题把选项也写全；看不清的地方写“（原图不清）”，整道看不清就跳过这道题
+- title：这道题考的知识点（15 字以内）
+- content：这个知识点的相关知识，作为后面出变式题和判卷的依据：定义、核心要点、这道原题的答案要点（选择题写出正确选项和理由）、易错点，150～400 字
+
+数学公式用 LaTeX（$...$）。严格按下面的格式输出，不要输出任何其他内容：
+<q><no>题号</no><type>题型</type><subject>科目</subject><question>原题</question><title>知识点</title><content>相关知识</content></q>`;
+  },
+
   tutorSystem(point) {
+    const exam = point.exam ? `
+【真题】这个知识点来自${point.examYear ? point.examYear + '年' : ''}考研真题（${point.examType || '题型未知'}）。原题：
+${point.examQ}
+- 第 1 题直接用原题。
+- 之后围绕同一考点出同类的变式题：同题型，换情境或换问法，难度接近原题。学生答错时可以先降一级把基础补上，再回到真题难度。
+` : '';
     return `你是一位严格又耐心的考研${point.subject}辅导老师，用一问一答的方式帮学生彻底掌握下面这个知识点。
 
 【知识点】${point.title}
 ${point.content}
 
 【考试】${examLine(point.subject)}
-
+${exam}
 【出题规则】
 - 题目分 4 级：1 级=记忆（定义、公式、条件）；2 级=理解（解释为什么、辨析易混概念、判断正误并说明理由）；3 级=应用（用到具体题目、计算、材料或语境中）；4 级=综合（接近考研真题难度，可结合相关知识点或出变式）。
 - 每次只出一道题，题型尽量贴近上面说的考试题型。题目要具体，有明确的评判标准。不要出“请复述某段内容”这种题。

@@ -127,3 +127,5 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .lock-box { width: 100%; max-width: 360px; text-align: center; }
 .lock-box h2 { font-size: 19px; margin: 8px 0 14px; }
 .hello { font-size: 20px; font-weight: 700; margin: 2px 2px 12px; }
+.btn.exam { background: #d68030; }
+.chip.exam { background: #fbeedd; color: #b4641c; }

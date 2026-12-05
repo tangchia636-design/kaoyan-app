@@ -1,5 +1,5 @@
 // 离线缓存：装到主屏幕后，没网也能打开 App（出题仍需联网）
-const VERSION = 'kaoyan-v1.2.0';
+const VERSION = 'kaoyan-v1.3.0';
 const FILES = [
   './',
   'icon-180.png',

@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LEVELS = { 1: '记忆', 2: '理解', 3: '应用', 4: '综合' };
 const VERDICT_TEXT = { correct: '✅ 答对了', partial: '🟡 对了一部分', wrong: '💪 还差一点' };
 const myName = () => (Settings.get().nickname || '孜然').trim() || '孜然';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 // 把 AI 文字转成网页：支持 **加粗**、列表、LaTeX 公式
 function rich(text) {
@@ -72,6 +72,8 @@ function fmtDate(t) {
   return `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 function chip(p) { const s = pointStatus(p); return `<span class="chip ${s.key}">${s.label}</span>`; }
+function examChip(p) { return p.exam ? `<span class="chip exam">真题${p.examYear ? ' ' + esc(p.examYear) : ''}${p.examType ? ' · ' + esc(p.examType) : ''}</span> ` : ''; }
+const EXAM_LEVEL = { 单选: 2, 多选: 2, 名词解释: 2, 简答: 3, 计算: 3, 论述: 4, 研究设计: 4 };
 
 // 压缩照片：长边最多 1600 像素，省流量也省 AI 费用
 async function compressImage(file, maxSide = 1600, quality = 0.85) {
@@ -150,7 +152,7 @@ async function homeView() {
   const points = await DB.all('points');
   const due = points.filter(isDue).sort((a, b) => a.due - b.due);
   const todo = points.filter(p => p.status === 'new' || p.status === 'weak' || p.stage === 0)
-    .sort((a, b) => (a.status === 'weak' ? 0 : 1) - (b.status === 'weak' ? 0 : 1) || b.createdAt - a.createdAt);
+    .sort((a, b) => (b.exam ? 1 : 0) - (a.exam ? 1 : 0) || (a.status === 'weak' ? 0 : 1) - (b.status === 'weak' ? 0 : 1) || b.createdAt - a.createdAt);
   const studied = points.filter(p => p.status !== 'new');
   const hasKey = !!Settings.current().key;
 
@@ -162,18 +164,19 @@ async function homeView() {
       <div class="num">${due.length} <span class="small">个知识点</span></div>
       ${due.length ? '<button class="btn block" id="review">开始复习</button>' : '<div class="small mt">今天的复习已完成 ✓ 可以学新内容</div>'}
     </div>
-    <button class="btn big block" id="learn">📷 拍照学新内容</button>
+    <div class="btns" style="margin-top:0"><button class="btn big" id="learn">📷 拍照学新内容</button><button class="btn big exam" id="exam">📝 拍真题</button></div>
     <div class="btns"><button class="btn ghost" id="quiz" ${studied.length < 3 ? 'disabled' : ''}>🔀 混合测验</button>
       <button class="btn ghost" id="all">📋 全部知识点</button></div>
     ${studied.length < 3 ? '<div class="muted small center mt">学过 3 个以上知识点后可以做混合测验</div>' : ''}
     ${todo.length ? `<div class="card mt"><h2>再练练 / 新内容（${todo.length}）</h2>
       <div class="list">${todo.slice(0, 30).map(p => `<div class="item" data-id="${p.id}">
-        <div class="grow"><div class="t">${esc(p.title)}</div><div class="small muted">${esc(p.subject)} · ${chip(p)}</div></div><span class="arrow">›</span></div>`).join('')}</div>
+        <div class="grow"><div class="t">${esc(p.title)}</div><div class="small muted">${examChip(p)}${esc(p.subject)} · ${chip(p)}</div></div><span class="arrow">›</span></div>`).join('')}</div>
       ${todo.length > 1 ? `<button class="btn ghost block mt" id="learnAll">按顺序全部学（${Math.min(todo.length, 10)} 个）</button>` : ''}</div>` : ''}
   `);
   const ts = $('#toSet'); if (ts) ts.onclick = () => goTab('settings');
   if (due.length) $('#review').onclick = () => runQuiz(due.slice(0, 20).map(p => p.id), 'review');
   $('#learn').onclick = learnNewView;
+  $('#exam').onclick = examNewView;
   $('#quiz').onclick = startMixedQuiz;
   $('#all').onclick = () => allPointsView();
   $$('.list .item').forEach(el => el.onclick = () => runTutor([el.dataset.id]));
@@ -242,6 +245,75 @@ function extractResultView(st, pts) {
   $('#saveOnly').onclick = async () => { const ids = await save(); if (ids) { toast('已保存到“再练练 / 新内容”'); goTab('home'); } };
 }
 
+// ================= 真题模式 =================
+function examNewView() {
+  const st = examNewView.st || (examNewView.st = { year: '', images: [] });
+  const thisYear = new Date().getFullYear();
+  const years = ['', ...Array.from({ length: 12 }, (_, i) => String(thisYear - i))];
+  view('拍真题', `
+    <div class="card"><h3>哪一年的真题</h3>
+      <select id="year">${years.map(y => `<option value="${y}" ${y === st.year ? 'selected' : ''}>${y ? y + ' 年' : '不确定'}</option>`).join('')}</select></div>
+    <div class="card"><h3>拍下真题</h3><div class="muted small">一次拍 1～2 页，每次最多识别 15 道题。AI 会自动分出每道题的科目和题型，并写出参考答案要点。</div>
+      <div class="mt" id="picker"></div><div class="thumbs" id="thumbs"></div></div>
+    <div class="muted small" style="margin:0 4px 12px">真题会排在练习列表的最前面。练的时候先直接做原题，不会也没关系，之后 AI 会一步步带你，再出几道同类的变式题。</div>
+    <button class="btn big block" id="go">识别真题</button>
+  `, { back: () => goTab('home') });
+  $('#year').onchange = e => { st.year = e.target.value; };
+  const refresh = () => { thumbs($('#thumbs'), st.images, i => { st.images.splice(i, 1); refresh(); }); $('#go').disabled = !st.images.length; };
+  photoPicker($('#picker'), u => { st.images.push(u); refresh(); });
+  refresh();
+  $('#go').onclick = () => extractExam(st);
+}
+
+async function extractExam(st) {
+  loading('识别中', 'AI 正在逐题识别真题…', { focus: true });
+  try {
+    const subjects = Settings.get().subjects;
+    const text = await chat([userMsg(Prompts.extractExam(subjects, st.year), st.images)], { maxTokens: 6000, temperature: 0.2 });
+    const qs = tagsAll(text, 'q').map(x => ({
+      no: tag(x, 'no'), type: tag(x, 'type'), subject: tag(x, 'subject'),
+      question: tag(x, 'question'), title: tag(x, 'title'), content: tag(x, 'content'),
+    })).filter(q => q.question && q.title && q.content);
+    for (const q of qs) if (!subjects.includes(q.subject)) q.subject = subjects.find(s => q.subject.includes(s) || s.includes(q.subject)) || subjects[subjects.length - 1];
+    if (!qs.length) throw new AIError('AI 没有认出题目，请拍清楚一点再试。AI 原话开头：' + text.slice(0, 150));
+    examResultView(st, qs);
+  } catch (e) {
+    errorView('识别失败', e, () => extractExam(st), { back: examNewView });
+  }
+}
+
+function examResultView(st, qs) {
+  const sel = qs.map(() => true);
+  view('确认真题', `
+    <div class="muted small" style="margin-bottom:10px">认出了 ${qs.length} 道题。请核对原题有没有认错；点开可以看考点和答案要点。去掉不想练的题。</div>
+    ${qs.map((q, i) => `<div class="card"><div class="row" style="align-items:flex-start">
+      <input type="checkbox" checked data-i="${i}" style="width:22px;height:22px;margin-top:4px">
+      <div class="grow"><div class="small"><span class="chip exam">${esc(q.no)} · ${esc(q.type)}</span> <span class="chip subj">${esc(q.subject)}</span></div>
+        <div class="rich mt">${rich(q.question)}</div>
+        <details class="mt"><summary class="muted small">考点：${esc(q.title)}（点开看答案要点）</summary><div class="rich small mt">${rich(q.content)}</div></details></div></div></div>`).join('')}
+    <button class="btn big block" id="start">开始练选中的真题</button>
+    <button class="btn gray block mt" id="saveOnly">先保存，稍后再练</button>
+  `, { back: examNewView, focus: true });
+  $$('input[type=checkbox]').forEach(c => c.onchange = () => { sel[+c.dataset.i] = c.checked; });
+  const save = async () => {
+    const chosen = qs.filter((_, i) => sel[i]);
+    if (!chosen.length) { toast('至少选一道题'); return null; }
+    const imageIds = [];
+    for (const u of st.images) { const id = uid(); await DB.put('images', { id, data: u }); imageIds.push(id); }
+    const ids = [];
+    for (const q of chosen) {
+      const id = uid(); ids.push(id);
+      await DB.put('points', { id, subject: q.subject, title: q.title, content: q.content, imageIds, createdAt: Date.now(),
+        status: 'new', stage: 0, due: 0, wrongCount: 0, askedQs: [], history: [],
+        exam: true, examYear: st.year, examType: q.type, examNo: q.no, examQ: q.question });
+    }
+    examNewView.st = null;
+    return ids;
+  };
+  $('#start').onclick = async () => { const ids = await save(); if (ids) runTutor(ids); };
+  $('#saveOnly').onclick = async () => { const ids = await save(); if (ids) { toast('已保存，排在练习列表最前面'); goTab('home'); } };
+}
+
 // ================= 作答框（文字 + 手写照片） =================
 function answerBox(el) {
   const st = { image: null };
@@ -291,6 +363,12 @@ async function runTutor(queue, idx = 0) {
   st.ask = ask;
   Rest.session = st;
 
+  if (point.exam && point.examQ) {
+    st.q = point.examQ; st.level = EXAM_LEVEL[point.examType] || 3; st.isOriginal = true;
+    st.msgs.push(userMsg(Prompts.firstQuestion), { role: 'assistant', content: `<question level="${st.level}">${point.examQ}</question>` });
+    tutorQuestionView(st);
+    return;
+  }
   const first = async () => {
     loading(title, `正在为「${point.title}」出第一题…`, { back: st.exit, focus: true });
     try {
@@ -308,7 +386,7 @@ function tutorHeader(st, judged = false) {
   const qNo = judged ? Math.max(1, st.round) : st.round + 1;
   return `<div class="card" style="padding:12px 16px">
     <div class="row"><span class="chip subj">${esc(p.subject)}</span><b class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.title)}</b>
-    <button class="btn gray sm" id="peek">看知识点</button></div>
+    ${p.exam && st.round === 0 ? '' : '<button class="btn gray sm" id="peek">看知识点</button>'}</div>
     <div class="progress"><div style="width:${Math.min(100, st.round / st.maxRounds * 100)}%"></div></div>
     <div class="small muted">第 ${qNo} 题 · 最多 ${st.maxRounds} 题 · 连续答对 ${st.streak}</div>
     <div class="rich small" id="pcontent" hidden style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">${rich(p.content)}</div></div>`;
@@ -319,8 +397,10 @@ function bindPeek() {
 }
 
 function tutorQuestionView(st) {
+  const orig = st.isOriginal && st.round === 0;
   view(st.title, `${tutorHeader(st)}
-    <div class="card q"><div class="lvl">${st.attempt ? '再答一次 · ' : ''}${st.level} 级 · ${LEVELS[st.level] || ''}</div><div class="rich">${rich(st.q)}</div>
+    ${orig ? `<div class="muted small" style="margin:0 4px 8px">📝 这是${st.point.examYear ? st.point.examYear + '年' : ''}真题原题。先试试看，不会也没关系，点“不会，看解析”，后面会一步步带你。</div>` : ''}
+    <div class="card q"><div class="lvl">${orig ? '真题原题 · ' + esc(st.point.examType || '') : `${st.attempt ? '再答一次 · ' : ''}${st.level} 级 · ${LEVELS[st.level] || ''}`}</div><div class="rich">${rich(st.q)}</div>
       ${st.hints.map(h => `<div class="ok small mt mb0">💡 ${rich(h)}</div>`).join('')}</div>
     <div class="card" id="abox"></div>
     <button class="btn big block" id="submit">提交答案</button>
@@ -474,7 +554,7 @@ async function tutorFinish(st, ok) {
 async function startMixedQuiz() {
   const pts = (await DB.all('points')).filter(p => p.status !== 'new');
   // 薄弱的、错得多的、很久没考的，抽中概率更高；不同科目打乱交错
-  const weighted = pts.map(p => ({ p, w: Math.random() * (1 + (p.wrongCount || 0) + (p.stage === 0 ? 2 : 0) + Math.min(3, (Date.now() - (p.lastTested || p.createdAt)) / (7 * DAY))) }));
+  const weighted = pts.map(p => ({ p, w: Math.random() * (1 + (p.wrongCount || 0) + (p.stage === 0 ? 2 : 0) + (p.exam ? 2 : 0) + Math.min(3, (Date.now() - (p.lastTested || p.createdAt)) / (7 * DAY))) }));
   const pick = weighted.sort((a, b) => b.w - a.w).slice(0, 8).map(x => x.p);
   pick.sort(() => Math.random() - 0.5);
   runQuiz(pick.map(p => p.id), 'quiz');
@@ -573,7 +653,7 @@ async function allPointsView(filter = '全部') {
   const list = points.filter(p => filter === '全部' || p.subject === filter);
   view('全部知识点', `<div class="seg" id="f" style="margin-bottom:12px">${subjects.map(s => `<button class="${s === filter ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
     <div class="card">${list.length ? `<div class="list">${list.map(p => `<div class="item" data-id="${p.id}"><div class="grow"><div class="t">${esc(p.title)}</div>
-      <div class="small muted">${esc(p.subject)} · ${chip(p)} ${p.stage >= 1 ? '· 下次复习 ' + fmtDate(p.due) : ''}</div></div><span class="arrow">›</span></div>`).join('')}</div>` : '<div class="muted center">还没有知识点</div>'}</div>`,
+      <div class="small muted">${examChip(p)}${esc(p.subject)} · ${chip(p)} ${p.stage >= 1 ? '· 下次复习 ' + fmtDate(p.due) : ''}</div></div><span class="arrow">›</span></div>`).join('')}</div>` : '<div class="muted center">还没有知识点</div>'}</div>`,
     { back: () => goTab('home') });
   $$('#f button').forEach(b => b.onclick = () => allPointsView(b.textContent));
   $$('.list .item').forEach(el => el.onclick = () => pointDetailView(el.dataset.id, () => allPointsView(filter)));
@@ -588,7 +668,8 @@ async function pointDetailView(id, back) {
       <h2 class="mt">${esc(p.title)}</h2><div class="muted small">下次复习：${p.stage >= 1 ? fmtDate(p.due) : '—'} · 复习阶段 ${p.stage}/${MASTER_STAGE} · 练过 ${(p.history || []).length} 次</div>
       <div class="rich mt">${rich(p.content)}</div>
       ${imgs.length ? `<div class="thumbs">${imgs.map(x => `<div class="thumb"><img src="${x.data}" data-full></div>`).join('')}</div>` : ''}</div>
-    ${p.lastSummary ? `<div class="card"><h3>上次的薄弱点总结</h3><div class="rich small">${rich(p.lastSummary)}</div></div>` : ''}
+    ${p.exam ? `<div class="card"><h3>📝 真题原题 ${examChip(p)}</h3><div class="rich">${rich(p.examQ)}</div></div>` : ''}
+    ${p.lastSummary ? `<div class="card"><h3>上次的小结</h3><div class="rich small">${rich(p.lastSummary)}</div></div>` : ''}
     ${hist.length ? `<div class="card history"><h3>最近记录</h3>${hist.map(h => `<div class="h-item">${new Date(h.t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
       · ${{ learn: '学习', review: '复习', quiz: '测验' }[h.kind] || h.kind} · ${{ pass: '过关', fail: '继续练', exit: '中途休息', correct: '答对', partial: '对了一部分', wrong: '还差一点' }[h.result] || h.result}</div>`).join('')}</div>` : ''}
     <button class="btn big block" id="study">针对性学习这个知识点</button>
@@ -655,6 +736,8 @@ async function reportView() {
     const ps = points.filter(p => p.subject === s), ls = log.filter(x => x.subject === s);
     return `<tr><td>${esc(s)}</td><td>${ps.length}</td><td>${ps.filter(p => pointStatus(p).key === 'mastered').length}</td><td>${ps.filter(p => pointStatus(p).key === 'weak').length}</td><td>${ls.length ? Math.round(ls.filter(x => x.verdict === 'correct').length / ls.length * 100) + '%' : '—'}</td></tr>`;
   }).join('');
+  const exams = points.filter(p => p.exam);
+  const examPassed = exams.filter(p => p.stage >= 1).length;
   const weakest = points.filter(p => (p.wrongCount || 0) > 0).sort((a, b) => b.wrongCount - a.wrongCount).slice(0, 5);
   const usage = JSON.parse(localStorage.getItem('usage') || '{}')[new Date().toISOString().slice(0, 7)] || { calls: 0, input: 0, output: 0 };
   const dueN = points.filter(isDue).length;
@@ -665,7 +748,7 @@ async function reportView() {
       <div><div class="n" style="color:var(--orange)">${count('review')}</div><div class="l">巩固中</div></div>
       <div><div class="n" style="color:var(--violet)">${count('weak')}</div><div class="l">再练练</div></div>
       <div><div class="n" style="color:var(--sub)">${count('new')}</div><div class="l">新内容</div></div></div>
-      <div class="muted small mt">“已掌握”= 隔了 15 天以上复习还能答对。今天待复习 <b>${dueN}</b> 个。</div></div>
+      <div class="muted small mt">“已掌握”= 隔了 15 天以上复习还能答对。今天待复习 <b>${dueN}</b> 个。${exams.length ? `<br>📝 真题考点 <b>${exams.length}</b> 个，已过关 <b>${examPassed}</b> 个。` : ''}</div></div>
     <div class="card"><h3>🌱 这一周的收获</h3>
       <div class="muted small">这周答了 <b>${answeredWeek}</b> 道题，<b>${passedWeek}</b> 个知识点过关或复习通过${acc7 === null ? '' : `，正确率 <b>${acc7}%</b>`}。</div>
       ${turned.length ? `<div class="small mt"><b>以前没答对、后来答对了：</b></div><div class="small">${turned.slice(0, 8).map(p => '✔︎ ' + esc(p.title)).join('<br>')}</div>` : ''}</div>
